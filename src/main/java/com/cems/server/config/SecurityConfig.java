@@ -25,9 +25,10 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
                                                    JwtVerifier jwtVerifier,
+                                                   AuthenticatedUserLoader userLoader,
                                                    ObjectMapper objectMapper) throws Exception {
 
-        JwtAuthFilter jwtAuthFilter = new JwtAuthFilter(jwtVerifier);
+        JwtAuthFilter jwtAuthFilter = new JwtAuthFilter(jwtVerifier, userLoader);
         SecurityErrorWriter errorWriter = new SecurityErrorWriter(objectMapper);
 
         http

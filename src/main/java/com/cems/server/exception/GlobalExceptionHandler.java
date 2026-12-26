@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -11,6 +12,7 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -108,7 +110,18 @@ public class GlobalExceptionHandler {
             ObjectOptimisticLockingFailureException e, HttpServletRequest request) {
         log.warn("Concurrent update at {}", request.getRequestURI());
         return build(HttpStatus.CONFLICT, "CONCURRENT_UPDATE",
-                "The booking was just updated, please try again", request, null);
+                "The resource was just updated, please try again", request, null);
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ErrorResponseDto> unsupportedMediaType(HttpServletRequest req) {
+        return build(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE",
+                "Content type must be application/json", req, null);
+    }
+
+    @ExceptionHandler(AccountBlockedException.class)
+    public ResponseEntity<ErrorResponseDto> accountBlocked(AccountBlockedException e, HttpServletRequest req) {
+        return build(HttpStatus.UNAUTHORIZED, e.getCode(), e.getMessage(), req, null);
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
@@ -119,6 +132,13 @@ public class GlobalExceptionHandler {
         log.warn("Method not supported on {}: {}", req.getRequestURI(), e.getMessage());
 
         return build(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED", "The requested HTTP method is not supported for this endpoint", req, null);
+    }
+
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponseDto> lockFailure(HttpServletRequest req) {
+        log.warn("Could not acquire account lock at {}", req.getRequestURI());
+        return build(HttpStatus.CONFLICT, "ACCOUNT_BUSY",
+                "The account is busy with another operation, please try again", req, null);
     }
 
     private ResponseEntity<ErrorResponseDto> build(HttpStatus status, String code, String message,

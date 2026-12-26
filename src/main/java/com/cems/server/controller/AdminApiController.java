@@ -2,15 +2,17 @@ package com.cems.server.controller;
 
 import com.cems.server.common.UserStatus;
 import com.cems.server.model.dto.PageResponse;
+import com.cems.server.model.dto.UpdateUserStatusRequest;
 import com.cems.server.model.dto.UserSummaryResponse;
 import com.cems.server.usecase.admin.ListUsersService;
+import com.cems.server.usecase.admin.UpdateUserStatusService;
+import jakarta.validation.Valid;
 import org.springframework.data.domain.Sort;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.Set;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/admins")
@@ -19,9 +21,12 @@ public class AdminApiController {
     private static final Set<String> SORTABLE_FIELDS = Set.of("name", "email", "createdAt", "status");
 
     private final ListUsersService listUsersService;
+    private final UpdateUserStatusService updateUserStatusService;
 
-    public AdminApiController(ListUsersService listUsersService) {
+    public AdminApiController(UpdateUserStatusService updateUserStatusService,
+                              ListUsersService listUsersService) {
         this.listUsersService = listUsersService;
+        this.updateUserStatusService = updateUserStatusService;
     }
 
     @GetMapping
@@ -46,5 +51,14 @@ public class AdminApiController {
         }
 
         return listUsersService.execute(page, size, sortBy, direction, keyword, status);
+    }
+
+    @PatchMapping("/{id}/status")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void updateStatus(
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateUserStatusRequest request
+    ) {
+        updateUserStatusService.execute(id, request.status());
     }
 }

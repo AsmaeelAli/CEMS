@@ -30,17 +30,22 @@ public class RegisterUserService {
     public RegisterResponseDto execute(RegisterRequestDto request) {
         String normEmail = normalizer.normalize(request.email());
 
-        if (userRepo.existsByEmail(normEmail)) {
+        if(userRepo.existsByEmail(normEmail)) {
             throw new ConflictException("Email already registered");
+        }
+
+        if(userRepo.existsByPhone(request.phone())){
+            throw new ConflictException("Phone number already registered");
         }
 
         UserEntity user = new UserEntity(
                 request.name(),
                 passwordEncoder.encode(request.password()),
                 normEmail,
+                request.phone(),
                 Roles.USER,
-                UserStatus.PENDING_VERIFICATION,
-                LocalDateTime.now()
+                LocalDateTime.now(),
+                UserStatus.PENDING_VERIFICATION
         );
         userRepo.save(user);
 

@@ -1,8 +1,7 @@
 package com.cems.server.controller;
 
-import com.cems.server.model.dto.RegisterResponseDto;
-import com.cems.server.model.dto.UpdateProfileRequestDto;
-import com.cems.server.model.dto.UserProfileResponseDto;
+import com.cems.server.model.dto.*;
+import com.cems.server.usecase.account.UpdateAccountAliasService;
 import com.cems.server.usecase.identity.GetProfileService;
 import com.cems.server.usecase.identity.UpdateProfileService;
 import jakarta.validation.Valid;
@@ -14,8 +13,13 @@ public class UserApiController {
 
     private final GetProfileService getProfileService;
     private final UpdateProfileService updateProfileService;
+    private final UpdateAccountAliasService updateAccountAliasService;
 
-    public UserApiController(UpdateProfileService updateProfileService, GetProfileService getProfileService) {
+    public UserApiController(GetProfileService getProfileService,
+                             UpdateProfileService updateProfileService,
+                             UpdateAccountAliasService updateAccountAliasService) {
+
+        this.updateAccountAliasService = updateAccountAliasService;
         this.getProfileService = getProfileService;
         this.updateProfileService = updateProfileService;
     }
@@ -31,6 +35,9 @@ public class UserApiController {
         return updateProfileService.execute(request);
     }
 
-
+    @PatchMapping("/alias")
+    public AccountResponseDto updateAlias(@Valid @RequestBody UpdateAccountAliasRequestDto request) {
+        return updateAccountAliasService.execute(request.alias());
+    }
 
 }

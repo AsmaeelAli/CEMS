@@ -2,6 +2,7 @@ package com.cems.server.model.entity;
 
 import com.cems.server.common.Roles;
 import com.cems.server.common.UserStatus;
+import com.cems.server.exception.ConflictException;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -28,6 +29,9 @@ public class UserEntity {
     @Column(nullable = false, unique = true)
     private String email;
 
+    @Column(name = "phone", unique = true ,nullable = false, length = 14)
+    private String phone;
+
     @NotNull
     @Column(nullable = false)
     @Enumerated(EnumType.STRING)
@@ -45,13 +49,14 @@ public class UserEntity {
     public UserEntity() {
     }
 
-    public UserEntity(String name, String password, String email, Roles role, UserStatus status , LocalDateTime createdAt) {
+    public UserEntity(String name, String password, String email, String phone, Roles role, LocalDateTime createdAt, UserStatus status) {
         this.name = name;
         this.password = password;
         this.email = email;
+        this.phone = phone;
         this.role = role;
-        this.status = status;
         this.createdAt = createdAt;
+        this.status = status;
     }
 
     public UUID getId() {
@@ -82,8 +87,32 @@ public class UserEntity {
         return createdAt;
     }
 
+    public String getPhone() {
+        return phone;
+    }
+
+    public void setPhone(String phone) {
+        this.phone = phone;
+    }
+
     public void setName(String name) {
         this.name = name;
+    }
+
+    // PENDING_VERIFICATION or DISABLED -> ACTIVE
+    public void activate() {
+        if (this.status == UserStatus.ACTIVE) {
+            throw new ConflictException("User is already active");
+        }
+        this.status = UserStatus.ACTIVE;
+    }
+
+    // PENDING_VERIFICATION or ACTIVE -> DISABLED
+    public void disable() {
+        if (this.status == UserStatus.DISABLED) {
+            throw new ConflictException("User is already disabled");
+        }
+        this.status = UserStatus.DISABLED;
     }
 
 }

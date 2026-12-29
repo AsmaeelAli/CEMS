@@ -142,8 +142,6 @@ public class GlobalExceptionHandler {
                 "The account is busy with another operation, please try again", req, null);
     }
 
-    // import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
-    // The browser closed the page, so there is nobody to answer
     @ExceptionHandler(AsyncRequestNotUsableException.class)
     public ResponseEntity<Void> clientDisconnected() {
         return null;

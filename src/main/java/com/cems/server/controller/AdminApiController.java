@@ -3,7 +3,9 @@ package com.cems.server.controller;
 import com.cems.server.common.UserStatus;
 import com.cems.server.model.dto.PageResponse;
 import com.cems.server.model.dto.UpdateUserStatusRequest;
+import com.cems.server.model.dto.UserDetailsResponseDto;
 import com.cems.server.model.dto.UserSummaryResponse;
+import com.cems.server.usecase.admin.GetUserDetailsService;
 import com.cems.server.usecase.admin.ListUsersService;
 import com.cems.server.usecase.admin.UpdateUserStatusService;
 import jakarta.validation.Valid;
@@ -22,11 +24,14 @@ public class AdminApiController {
 
     private final ListUsersService listUsersService;
     private final UpdateUserStatusService updateUserStatusService;
+    private final GetUserDetailsService getUserDetailsService;
 
     public AdminApiController(UpdateUserStatusService updateUserStatusService,
-                              ListUsersService listUsersService) {
+                              ListUsersService listUsersService,
+                              GetUserDetailsService getUserDetailsService) {
         this.listUsersService = listUsersService;
         this.updateUserStatusService = updateUserStatusService;
+        this.getUserDetailsService = getUserDetailsService;
     }
 
     @GetMapping
@@ -51,6 +56,11 @@ public class AdminApiController {
         }
 
         return listUsersService.execute(page, size, sortBy, direction, keyword, status);
+    }
+
+    @GetMapping("/{id}")
+    public UserDetailsResponseDto getUser(@PathVariable UUID id) {
+        return getUserDetailsService.execute(id);
     }
 
     @PatchMapping("/{id}/status")

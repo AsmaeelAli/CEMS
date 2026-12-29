@@ -1,6 +1,7 @@
 package com.cems.server.usecase.admin;
 
 import com.cems.server.common.Roles;
+import com.cems.server.common.SiteWallet;
 import com.cems.server.common.UserStatus;
 import com.cems.server.exception.BusinessRuleException;
 import com.cems.server.model.entity.UserEntity;
@@ -40,6 +41,10 @@ public class UpdateUserStatusService {
 
         if (user.getRole() == Roles.ADMIN) {
             throw new BusinessRuleException("Admin accounts cannot be modified");
+        }
+        // Must stay disabled forever, so nobody can log in as the owner of the site wallet
+        if (SiteWallet.OWNER_EMAIL.equals(user.getEmail())) {
+            throw new BusinessRuleException("The site wallet owner cannot be modified");
         }
 
         // The entity guards the transition itself (409 if already in that status)

@@ -29,10 +29,14 @@ public class AccountTransferService {
     private final Normalizer normalizer;
     private final TransferMapper transferMapper;
     private final ApplicationEventPublisher applicationEventPublisher;
+    private final TransferFeeCalculator transferFeeCalculator;
+    private final SiteWalletFinder siteWalletFinder;
 
     public AccountTransferService(AccountRepository accountRepository, TransferRepo transferRepo,
                                   Normalizer normalizer, TransferMapper transferMapper, UserRepo userRepo,
-                                  ApplicationEventPublisher applicationEventPublisher) {
+                                  ApplicationEventPublisher applicationEventPublisher,
+                                  TransferFeeCalculator transferFeeCalculator,
+                                  SiteWalletFinder siteWalletFinder) {
 
         this.userRepo = userRepo;
         this.accountRepository = accountRepository;
@@ -40,6 +44,8 @@ public class AccountTransferService {
         this.normalizer = normalizer;
         this.transferMapper = transferMapper;
         this.applicationEventPublisher = applicationEventPublisher;
+        this.transferFeeCalculator = transferFeeCalculator;
+        this.siteWalletFinder = siteWalletFinder;
     }
 
     @Transactional
@@ -53,11 +59,12 @@ public class AccountTransferService {
                 .getContext().getAuthentication().getPrincipal();
         String normalizedAlias = normalizer.normalize(receiverAlias);
 
-        // Resolve ids only (no entity is loaded before the locks are taken)
+        // Resolve ids only (no account is loaded before the locks are taken)
         UUID senderId = accountRepository.findIdByUserId(user.id())
                 .orElseThrow(() -> new NoSuchElementException("You do not own an account"));
         UUID receiverId = accountRepository.findIdByAlias(normalizedAlias)
                 .orElseThrow(() -> new NoSuchElementException("Recipient account not found"));
+        UUID siteWalletId = siteWalletFinder.findAccountId();
 
         if (senderId.equals(receiverId)) {
             throw new BusinessRuleException("You cannot transfer to your own account");
@@ -76,7 +83,7 @@ public class AccountTransferService {
         if (!normalizedAlias.equals(receiver.getAlias())) {
             throw new ConflictException("Recipient alias has changed, please try again");
         }
-        // A recipient whose user is not active cannot receive money   <-- here
+        // A recipient whose user is not active cannot receive money
         if (!userRepo.existsByIdAndStatus(receiver.getUserId(), UserStatus.ACTIVE)) {
             throw new BusinessRuleException("Recipient account cannot receive transfers");
         }
@@ -84,12 +91,18 @@ public class AccountTransferService {
             throw new BusinessRuleException("Accounts use different currencies");
         }
 
-        // Sufficient funds are checked inside debit()
-        sender.debit(amount);
+        // The sender pays the fee on top, and the receiver gets the full amount.
+        // Sufficient funds for both are checked inside debit()
+        BigDecimal fee = transferFeeCalculator.feeFor(amount);
+        sender.debit(amount.add(fee));
         receiver.credit(amount);
 
+        // Every transfer needs this same row. Locking it last keeps the wait short,
+        // and always after the two accounts, so transfers cannot deadlock.
+        lock(siteWalletId).credit(fee);
+
         TransferEntity transfer = transferRepo.save(new TransferEntity(
-                sender.getId(), receiver.getId(), amount, sender.getCurrency(),
+                sender.getId(), receiver.getId(), amount, fee, sender.getCurrency(),
                 sender.getAlias(), receiver.getAlias()));
 
         // Delivered after the commit, so both screens read the new balances

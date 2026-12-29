@@ -1,6 +1,7 @@
 package com.cems.server.model.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.ColumnDefault;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -23,6 +24,11 @@ public class TransferEntity {
     @Column(nullable = false, updatable = false, precision = 19, scale = 2)
     private BigDecimal amount;
 
+    // Paid by the sender on top of the amount. The default fills the transfers made before fees existed.
+    @Column(nullable = false, updatable = false, precision = 19, scale = 2)
+    @ColumnDefault("0")
+    private BigDecimal fee;
+
     @Column(nullable = false, updatable = false, length = 3)
     private String currency;
 
@@ -39,11 +45,12 @@ public class TransferEntity {
     protected TransferEntity() {
     }
 
-    public TransferEntity(UUID fromAccountId, UUID toAccountId, BigDecimal amount,
+    public TransferEntity(UUID fromAccountId, UUID toAccountId, BigDecimal amount, BigDecimal fee,
                           String currency, String fromAlias, String toAlias) {
         this.fromAccountId = fromAccountId;
         this.toAccountId = toAccountId;
         this.amount = amount;
+        this.fee = fee;
         this.currency = currency;
         this.fromAlias = fromAlias;
         this.toAlias = toAlias;
@@ -64,6 +71,10 @@ public class TransferEntity {
 
     public BigDecimal getAmount() {
         return amount;
+    }
+
+    public BigDecimal getFee() {
+        return fee;
     }
 
     public String getCurrency() {

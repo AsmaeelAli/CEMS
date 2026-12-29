@@ -9,6 +9,6 @@ public class TransferMapper {
 
     public TransferReceiptDto toDto(TransferEntity transfer) {
         return new TransferReceiptDto(transfer.getId(), transfer.getFromAlias(), transfer.getToAlias(),
-                transfer.getAmount(), transfer.getCurrency(), transfer.getCreatedAt());
+                transfer.getAmount(), transfer.getFee(), transfer.getCurrency(), transfer.getCreatedAt());
     }
 }

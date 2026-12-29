@@ -13,6 +13,8 @@ import com.cems.server.repository.UserRepo;
 import com.cems.server.security.AuthenticatedUser;
 import com.cems.server.usecase.account.AccountTransferService;
 import com.cems.server.usecase.account.MoneyTransferredEvent;
+import com.cems.server.usecase.account.SiteWalletFinder;
+import com.cems.server.usecase.account.TransferFeeCalculator;
 import com.cems.server.usecase.account.TransferMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,6 +59,10 @@ class AccountTransferServiceTest {
     private static final UUID LOW_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final UUID HIGH_ID = UUID.fromString("00000000-0000-0000-0000-000000000002");
 
+    // Smaller than both on purpose: it must be locked last, whatever its id is
+    private static final UUID SITE_WALLET_ID = UUID.fromString("00000000-0000-0000-0000-000000000000");
+    private static final UUID SITE_WALLET_USER_ID = UUID.fromString("cccccccc-0000-0000-0000-000000000003");
+
     @Mock
     private AccountRepository accountRepository;
     @Mock
@@ -65,16 +71,20 @@ class AccountTransferServiceTest {
     private UserRepo userRepo;
     @Mock
     private ApplicationEventPublisher eventPublisher;
+    @Mock
+    private SiteWalletFinder siteWalletFinder;
 
     private AccountTransferService service;
     private AccountEntity sender;
     private AccountEntity receiver;
+    private AccountEntity siteWallet;
 
     @BeforeEach
     void setUp() {
         service = new AccountTransferService(
                 accountRepository, transferRepo, new Normalizer(), new TransferMapper(), userRepo,
-                eventPublisher);
+                eventPublisher,
+                new TransferFeeCalculator(new BigDecimal("0.01"), new BigDecimal("0.15")), siteWalletFinder);
         loginAs(SENDER_USER_ID);
         arrange(LOW_ID, HIGH_ID);
     }
@@ -90,12 +100,15 @@ class AccountTransferServiceTest {
     void transfersMoneyAndReturnsReceipt() {
         TransferReceiptDto receipt = service.execute("  Bob123 ", new BigDecimal("30.00"));
 
-        assertBalance("70.00", sender);
+        // The sender pays 30.00 plus the fee, and the receiver gets the full 30.00
+        assertBalance("69.70", sender);
         assertBalance("80.00", receiver);
+        assertBalance("0.30", siteWallet);
 
         assertEquals("sender1", receipt.fromAlias());
         assertEquals("bob123", receipt.toAlias());
         assertMoney("30.00", receipt.amount());
+        assertMoney("0.30", receipt.fee());
         assertEquals("JOD", receipt.currency());
         assertNotNull(receipt.createdAt());
 
@@ -111,6 +124,7 @@ class AccountTransferServiceTest {
         assertEquals(LOW_ID, saved.getFromAccountId());
         assertEquals(HIGH_ID, saved.getToAccountId());
         assertMoney("30.00", saved.getAmount());
+        assertMoney("0.30", saved.getFee());
         assertEquals("JOD", saved.getCurrency());
         assertEquals("sender1", saved.getFromAlias());
         assertEquals("bob123", saved.getToAlias());
@@ -124,7 +138,9 @@ class AccountTransferServiceTest {
     }
 
     @Test
-    void allowsTransferringTheWholeBalance() {
+    void allowsATransferThatUsesTheWholeBalance() {
+        ReflectionTestUtils.setField(sender, "balance", new BigDecimal("101.00"));
+
         service.execute("bob123", new BigDecimal("100.00"));
 
         assertBalance("0.00", sender);
@@ -138,8 +154,10 @@ class AccountTransferServiceTest {
 
         service.execute("bob123", new BigDecimal("0.10"));
 
-        assertBalance("0.20", sender);
+        // 0.10 plus the minimum fee of 0.15
+        assertBalance("0.05", sender);
         assertBalance("0.30", receiver);
+        assertBalance("0.15", siteWallet);
     }
 
     @Test
@@ -149,7 +167,7 @@ class AccountTransferServiceTest {
         service.execute("bob123", new BigDecimal("10.00"));
 
         assertNull(captureSavedTransfer().getFromAlias());
-        assertBalance("90.00", sender);
+        assertBalance("89.85", sender);
     }
 
     // ---------- Lock order ----------
@@ -159,7 +177,7 @@ class AccountTransferServiceTest {
         service.execute("bob123", new BigDecimal("10.00"));
 
         verifyLockOrderThenSave();
-        assertBalance("90.00", sender);
+        assertBalance("89.85", sender);
         assertBalance("60.00", receiver);
     }
 
@@ -171,7 +189,7 @@ class AccountTransferServiceTest {
         service.execute("bob123", new BigDecimal("10.00"));
 
         verifyLockOrderThenSave();
-        assertBalance("90.00", sender);
+        assertBalance("89.85", sender);
         assertBalance("60.00", receiver);
     }
 
@@ -300,17 +318,29 @@ class AccountTransferServiceTest {
         assertNothingChanged();
     }
 
+    @Test
+    void rejectsABalanceThatCoversTheAmountButNotTheFee() {
+        BusinessRuleException ex = assertThrows(BusinessRuleException.class,
+                () -> service.execute("bob123", new BigDecimal("100.00")));
+
+        assertEquals("Insufficient funds", ex.getMessage());
+        assertNothingChanged();
+    }
+
     // ---------- Helpers ----------
 
     // Builds both accounts and stubs the whole happy path (lenient: failing tests stop early)
     private void arrange(UUID senderAccountId, UUID receiverAccountId) {
         sender = account(senderAccountId, SENDER_USER_ID, "100.00", "sender1");
         receiver = account(receiverAccountId, RECEIVER_USER_ID, "50.00", "bob123");
+        siteWallet = account(SITE_WALLET_ID, SITE_WALLET_USER_ID, "0.00", null);
 
         lenient().when(accountRepository.findIdByUserId(SENDER_USER_ID)).thenReturn(Optional.of(senderAccountId));
         lenient().when(accountRepository.findIdByAlias("bob123")).thenReturn(Optional.of(receiverAccountId));
         lenient().when(accountRepository.findByIdForUpdate(senderAccountId)).thenReturn(Optional.of(sender));
         lenient().when(accountRepository.findByIdForUpdate(receiverAccountId)).thenReturn(Optional.of(receiver));
+        lenient().when(siteWalletFinder.findAccountId()).thenReturn(SITE_WALLET_ID);
+        lenient().when(accountRepository.findByIdForUpdate(SITE_WALLET_ID)).thenReturn(Optional.of(siteWallet));
         lenient().when(userRepo.existsByIdAndStatus(RECEIVER_USER_ID, UserStatus.ACTIVE)).thenReturn(true);
         lenient().when(transferRepo.save(any(TransferEntity.class))).thenAnswer(inv -> inv.getArgument(0));
     }
@@ -336,10 +366,11 @@ class AccountTransferServiceTest {
     }
 
     private void verifyLockOrderThenSave() {
-        // Both locks are taken, lower id first, before anything is saved
+        // Both accounts are locked, lower id first, then the site wallet, before anything is saved
         InOrder order = inOrder(accountRepository, transferRepo);
         order.verify(accountRepository).findByIdForUpdate(LOW_ID);
         order.verify(accountRepository).findByIdForUpdate(HIGH_ID);
+        order.verify(accountRepository).findByIdForUpdate(SITE_WALLET_ID);
         order.verify(transferRepo).save(any(TransferEntity.class));
     }
 
@@ -352,6 +383,7 @@ class AccountTransferServiceTest {
         verifyNoInteractions(eventPublisher);
         assertBalance("100.00", sender);
         assertBalance("50.00", receiver);
+        assertBalance("0.00", siteWallet);
     }
 
     private static void assertBalance(String expected, AccountEntity account) {

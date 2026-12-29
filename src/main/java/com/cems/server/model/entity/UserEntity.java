@@ -115,4 +115,12 @@ public class UserEntity {
         this.status = UserStatus.DISABLED;
     }
 
+    // USER -> ADMIN
+    public void promoteToAdmin() {
+        if (this.role == Roles.ADMIN) {
+            throw new ConflictException("User is already an admin");
+        }
+        this.role = Roles.ADMIN;
+    }
+
 }

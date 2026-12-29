@@ -9,6 +9,7 @@ public record TransferReceiptDto(
         String fromAlias,
         String toAlias,
         BigDecimal amount,
+        BigDecimal fee,
         String currency,
         LocalDateTime createdAt) {
 }

@@ -1,5 +1,6 @@
 package com.cems.server.usecase.admin;
 
+import com.cems.server.common.SiteWallet;
 import com.cems.server.common.UserStatus;
 import com.cems.server.model.entity.UserEntity;
 import jakarta.persistence.criteria.Predicate;
@@ -16,6 +17,9 @@ public final class UserSpecifications {
     public static Specification<UserEntity> search(UserStatus status, String keyword) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
+
+            // The owner of the site wallet is not a real user, so it is never listed
+            predicates.add(cb.notEqual(root.get("email"), SiteWallet.OWNER_EMAIL));
 
             if (status != null) {
                 predicates.add(cb.equal(root.get("status"), status));

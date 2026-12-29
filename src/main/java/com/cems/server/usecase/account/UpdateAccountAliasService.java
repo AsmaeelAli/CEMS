@@ -33,7 +33,8 @@ public class UpdateAccountAliasService {
         AuthenticatedUser user = (AuthenticatedUser) SecurityContextHolder
                 .getContext().getAuthentication().getPrincipal();
 
-        AccountEntity account = accountRepository.findByUserId(user.id())
+        AccountEntity account = accountRepository.findIdByUserId(user.id())
+                .flatMap(accountRepository::findByIdForUpdate)
                 .orElseThrow(() -> new NoSuchElementException("You do not own an account"));
 
         String normalizedAlias = normalizer.normalize(alias);

@@ -17,6 +17,7 @@ import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -139,6 +140,13 @@ public class GlobalExceptionHandler {
         log.warn("Could not acquire account lock at {}", req.getRequestURI());
         return build(HttpStatus.CONFLICT, "ACCOUNT_BUSY",
                 "The account is busy with another operation, please try again", req, null);
+    }
+
+    // import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
+    // The browser closed the page, so there is nobody to answer
+    @ExceptionHandler(AsyncRequestNotUsableException.class)
+    public ResponseEntity<Void> clientDisconnected() {
+        return null;
     }
 
     private ResponseEntity<ErrorResponseDto> build(HttpStatus status, String code, String message,

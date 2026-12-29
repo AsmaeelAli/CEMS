@@ -11,6 +11,7 @@ import com.cems.server.repository.AccountRepository;
 import com.cems.server.repository.TransferRepo;
 import com.cems.server.repository.UserRepo;
 import com.cems.server.security.AuthenticatedUser;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,15 +28,18 @@ public class AccountTransferService {
     private final UserRepo userRepo;
     private final Normalizer normalizer;
     private final TransferMapper transferMapper;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     public AccountTransferService(AccountRepository accountRepository, TransferRepo transferRepo,
-                                  Normalizer normalizer, TransferMapper transferMapper, UserRepo userRepo) {
+                                  Normalizer normalizer, TransferMapper transferMapper, UserRepo userRepo,
+                                  ApplicationEventPublisher applicationEventPublisher) {
 
         this.userRepo = userRepo;
         this.accountRepository = accountRepository;
         this.transferRepo = transferRepo;
         this.normalizer = normalizer;
         this.transferMapper = transferMapper;
+        this.applicationEventPublisher = applicationEventPublisher;
     }
 
     @Transactional
@@ -87,6 +91,10 @@ public class AccountTransferService {
         TransferEntity transfer = transferRepo.save(new TransferEntity(
                 sender.getId(), receiver.getId(), amount, sender.getCurrency(),
                 sender.getAlias(), receiver.getAlias()));
+
+        // Delivered after the commit, so both screens read the new balances
+        applicationEventPublisher.publishEvent(
+                new MoneyTransferredEvent(sender.getUserId(), receiver.getUserId()));
 
         return transferMapper.toDto(transfer);
     }

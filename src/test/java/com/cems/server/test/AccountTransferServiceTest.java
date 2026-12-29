@@ -12,6 +12,7 @@ import com.cems.server.repository.TransferRepo;
 import com.cems.server.repository.UserRepo;
 import com.cems.server.security.AuthenticatedUser;
 import com.cems.server.usecase.account.AccountTransferService;
+import com.cems.server.usecase.account.MoneyTransferredEvent;
 import com.cems.server.usecase.account.TransferMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,6 +24,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -61,6 +63,8 @@ class AccountTransferServiceTest {
     private TransferRepo transferRepo;
     @Mock
     private UserRepo userRepo;
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     private AccountTransferService service;
     private AccountEntity sender;
@@ -69,7 +73,8 @@ class AccountTransferServiceTest {
     @BeforeEach
     void setUp() {
         service = new AccountTransferService(
-                accountRepository, transferRepo, new Normalizer(), new TransferMapper(), userRepo);
+                accountRepository, transferRepo, new Normalizer(), new TransferMapper(), userRepo,
+                eventPublisher);
         loginAs(SENDER_USER_ID);
         arrange(LOW_ID, HIGH_ID);
     }
@@ -109,6 +114,13 @@ class AccountTransferServiceTest {
         assertEquals("JOD", saved.getCurrency());
         assertEquals("sender1", saved.getFromAlias());
         assertEquals("bob123", saved.getToAlias());
+    }
+
+    @Test
+    void announcesTheTransferToBothUsers() {
+        service.execute("bob123", new BigDecimal("30.00"));
+
+        verify(eventPublisher).publishEvent(new MoneyTransferredEvent(SENDER_USER_ID, RECEIVER_USER_ID));
     }
 
     @Test
@@ -337,6 +349,7 @@ class AccountTransferServiceTest {
 
     private void assertNothingChanged() {
         verify(transferRepo, never()).save(any(TransferEntity.class));
+        verifyNoInteractions(eventPublisher);
         assertBalance("100.00", sender);
         assertBalance("50.00", receiver);
     }

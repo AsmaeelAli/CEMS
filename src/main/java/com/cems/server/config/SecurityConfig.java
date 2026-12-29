@@ -2,6 +2,7 @@ package com.cems.server.config;
 
 import com.cems.server.security.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -42,8 +43,9 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(auth -> auth
                         // permitAll
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/error","/h2-console/**","/favicon.ico").permitAll()
-                        .requestMatchers("/api/users/**").hasAnyRole("ADMIN","USER")
+                        .requestMatchers("/api/users/**" , "/api/accounts/**").hasAnyRole("ADMIN","USER")
                         .requestMatchers("/api/admins/**").hasRole("ADMIN")
                         .requestMatchers("/auth/**").permitAll()
                         .anyRequest().authenticated()
